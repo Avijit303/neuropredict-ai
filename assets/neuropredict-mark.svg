@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title">
+  <title id="title">NeuroPredict AI symbol</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffbd2e"/>
+      <stop offset="1" stop-color="#35d4dc"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="110" height="110" rx="25" fill="#08101e" stroke="#263750" stroke-width="2"/>
+  <path d="M60 21v16M60 83v16M21 60h16M83 60h16M32 32l12 12M76 76l12 12M88 32 76 44M44 76 32 88" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="25" fill="none" stroke="url(#g)" stroke-width="4"/>
+  <circle cx="60" cy="60" r="8" fill="#ffbd2e"/>
+  <circle cx="60" cy="21" r="4" fill="#35d4dc"/>
+  <circle cx="99" cy="60" r="4" fill="#ffbd2e"/>
+</svg>
