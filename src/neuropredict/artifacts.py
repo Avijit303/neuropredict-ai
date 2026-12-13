@@ -21,13 +21,15 @@ def save_experiment(result: ExperimentResult, output_dir: str | Path = "artifact
     best_metrics = result.models[result.best_model_name]["metrics"]
     metadata: dict[str, Any] = {
         "project": "NeuroPredict AI",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "task": result.task,
         "target": result.target,
         "best_model": result.best_model_name,
+        "selection_metric": result.selection_metric,
         "random_state": result.random_state,
         "test_size": result.test_size,
         "metrics": best_metrics,
+        "notes": result.notes,
         "model_file": model_path.name,
         "note": "Research baseline. Validate on representative external data before operational use.",
     }

@@ -11,6 +11,8 @@ from sklearn.base import clone
 from sklearn.ensemble import (
     ExtraTreesClassifier,
     ExtraTreesRegressor,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
     RandomForestClassifier,
     RandomForestRegressor,
 )
@@ -18,19 +20,24 @@ from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import (
     accuracy_score,
+    balanced_accuracy_score,
     confusion_matrix,
     f1_score,
+    log_loss,
     mean_absolute_error,
     mean_squared_error,
+    median_absolute_error,
     precision_score,
+    precision_recall_fscore_support,
     r2_score,
     recall_score,
     roc_auc_score,
 )
 from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 from sklearn.inspection import permutation_importance
+from scipy import sparse
 
 from .data import Task, validate_dataset
 
@@ -48,6 +55,24 @@ class ExperimentResult:
     target: str
     random_state: int
     test_size: float
+    selection_metric: str
+    notes: list[str]
+
+
+_MAX_HIST_DENSE_CELLS = 15_000_000
+
+
+def _to_dense(matrix: Any) -> Any:
+    return matrix.toarray() if sparse.issparse(matrix) else matrix
+
+
+def _hist_gradient_is_feasible(X: pd.DataFrame) -> bool:
+    numeric = X.select_dtypes(include=["number", "bool"]).columns
+    categorical = [column for column in X.columns if column not in numeric]
+    encoded_features = len(numeric) + sum(
+        int(X[column].nunique(dropna=True)) for column in categorical
+    )
+    return len(X) * encoded_features <= _MAX_HIST_DENSE_CELLS
 
 
 def _build_preprocessor(X: pd.DataFrame) -> ColumnTransformer:
@@ -76,9 +101,10 @@ def _build_preprocessor(X: pd.DataFrame) -> ColumnTransformer:
     return ColumnTransformer(transformers=transformers, remainder="drop")
 
 
-def _candidate_models(task: Task, random_state: int) -> dict[str, Any]:
+def _candidate_models(task: Task, random_state: int, X: pd.DataFrame) -> dict[str, Any]:
+    models: dict[str, Any]
     if task == "classification":
-        return {
+        models = {
             "Logistic Regression": LogisticRegression(
                 max_iter=1500, class_weight="balanced", random_state=random_state
             ),
@@ -97,32 +123,35 @@ def _candidate_models(task: Task, random_state: int) -> dict[str, Any]:
                 n_jobs=-1,
             ),
         }
-    return {
-        "Ridge Regression": Ridge(alpha=1.0),
-        "Random Forest": RandomForestRegressor(
-            n_estimators=180, min_samples_leaf=2, random_state=random_state, n_jobs=-1
-        ),
-        "Extra Trees": ExtraTreesRegressor(
-            n_estimators=180, min_samples_leaf=2, random_state=random_state, n_jobs=-1
-        ),
-    }
+    else:
+        models = {
+            "Ridge Regression": Ridge(alpha=1.0),
+            "Random Forest": RandomForestRegressor(
+                n_estimators=180, min_samples_leaf=2, random_state=random_state, n_jobs=-1
+            ),
+            "Extra Trees": ExtraTreesRegressor(
+                n_estimators=180, min_samples_leaf=2, random_state=random_state, n_jobs=-1
+            ),
+        }
 
-
-def _classification_metrics(y_true: pd.Series, y_pred: np.ndarray, estimator: Pipeline) -> dict:
-    metrics = {
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "precision_weighted": float(precision_score(y_true, y_pred, average="weighted", zero_division=0)),
-        "recall_weighted": float(recall_score(y_true, y_pred, average="weighted", zero_division=0)),
-        "f1_weighted": float(f1_score(y_true, y_pred, average="weighted", zero_division=0)),
-    }
-    classes = np.asarray(estimator.classes_)
-    if len(classes) == 2 and hasattr(estimator, "predict_proba"):
-        try:
-            probabilities = estimator.predict_proba(estimator._neuropredict_X_test)
-            metrics["roc_auc"] = float(roc_auc_score(y_true, probabilities[:, 1]))
-        except (ValueError, AttributeError):
-            pass
-    return metrics
+    if _hist_gradient_is_feasible(X):
+        if task == "classification":
+            models["Hist Gradient Boosting"] = HistGradientBoostingClassifier(
+                learning_rate=0.08,
+                max_iter=220,
+                max_leaf_nodes=31,
+                l2_regularization=1.0,
+                random_state=random_state,
+            )
+        else:
+            models["Hist Gradient Boosting"] = HistGradientBoostingRegressor(
+                learning_rate=0.08,
+                max_iter=220,
+                max_leaf_nodes=31,
+                l2_regularization=1.0,
+                random_state=random_state,
+            )
+    return models
 
 
 def _safe_cv(
@@ -132,11 +161,12 @@ def _safe_cv(
     task: Task,
     requested_folds: int,
     random_state: int,
+    selection_metric: str,
 ) -> tuple[float | None, float | None, int]:
     if task == "classification":
         min_class_count = int(y_train.value_counts().min())
         folds = min(requested_folds, min_class_count)
-        scoring = "f1_weighted"
+        scoring = selection_metric
         if folds < 2:
             return None, None, 0
         from sklearn.model_selection import StratifiedKFold
@@ -163,6 +193,7 @@ def run_experiment(
     test_size: float = 0.2,
     random_state: int = 42,
     cv_folds: int = 5,
+    selection_metric: str | None = None,
 ) -> ExperimentResult:
     """Train and compare baseline models using a held-out test set.
 
@@ -174,6 +205,18 @@ def run_experiment(
         raise ValueError("test_size must be between 0.10 and 0.40.")
     if cv_folds < 2 or cv_folds > 10:
         raise ValueError("cv_folds must be between 2 and 10.")
+    if selection_metric is None:
+        selection_metric = "balanced_accuracy" if task == "classification" else "r2"
+    allowed_metrics = (
+        {"balanced_accuracy", "f1_weighted"}
+        if task == "classification"
+        else {"r2"}
+    )
+    if selection_metric not in allowed_metrics:
+        raise ValueError(
+            f"selection_metric for {task} must be one of: "
+            + ", ".join(sorted(allowed_metrics))
+        )
 
     X, y = validate_dataset(frame, target, task)
     stratify = None
@@ -193,16 +236,28 @@ def run_experiment(
         )
 
     preprocessor = _build_preprocessor(X_train)
-    candidates = _candidate_models(task, random_state)
+    candidates = _candidate_models(task, random_state, X_train)
+    notes = []
+    if "Hist Gradient Boosting" not in candidates:
+        notes.append(
+            "Hist Gradient Boosting was skipped because one-hot encoded features "
+            "would exceed the safe dense-memory limit."
+        )
     models: dict[str, dict[str, Any]] = {}
     rows = []
 
     for name, estimator in candidates.items():
+        steps = [("preprocessor", clone(preprocessor))]
+        if name == "Hist Gradient Boosting":
+            steps.append(
+                ("densify", FunctionTransformer(_to_dense, accept_sparse=True))
+            )
+        steps.append(("model", estimator))
         pipeline = Pipeline(
-            steps=[("preprocessor", clone(preprocessor)), ("model", estimator)]
+            steps=steps
         )
         cv_mean, cv_std, actual_folds = _safe_cv(
-            pipeline, X_train, y_train, task, cv_folds, random_state
+            pipeline, X_train, y_train, task, cv_folds, random_state, selection_metric
         )
         pipeline.fit(X_train, y_train)
         predictions = pipeline.predict(X_test)
@@ -210,28 +265,54 @@ def run_experiment(
         if task == "classification":
             metrics = {
                 "accuracy": float(accuracy_score(y_test, predictions)),
+                "balanced_accuracy": float(balanced_accuracy_score(y_test, predictions)),
                 "precision_weighted": float(precision_score(y_test, predictions, average="weighted", zero_division=0)),
                 "recall_weighted": float(recall_score(y_test, predictions, average="weighted", zero_division=0)),
                 "f1_weighted": float(f1_score(y_test, predictions, average="weighted", zero_division=0)),
             }
-            if len(pipeline.classes_) == 2 and hasattr(pipeline, "predict_proba"):
-                probabilities = pipeline.predict_proba(X_test)[:, 1]
-                metrics["roc_auc"] = float(roc_auc_score(y_test, probabilities))
+            if hasattr(pipeline, "predict_proba"):
+                probabilities = pipeline.predict_proba(X_test)
+                try:
+                    metrics["log_loss"] = float(log_loss(y_test, probabilities, labels=pipeline.classes_))
+                except ValueError:
+                    metrics["log_loss"] = None
             else:
                 probabilities = None
+            if len(pipeline.classes_) == 2 and probabilities is not None:
+                metrics["roc_auc"] = float(roc_auc_score(y_test, probabilities[:, 1]))
+            else:
+                metrics["roc_auc"] = None
             metrics["confusion_matrix"] = confusion_matrix(
                 y_test, predictions, labels=pipeline.classes_
             ).tolist()
             metrics["class_labels"] = [str(label) for label in pipeline.classes_]
-            primary = metrics["f1_weighted"]
+            class_precision, class_recall, class_f1, class_support = (
+                precision_recall_fscore_support(
+                    y_test,
+                    predictions,
+                    average=None,
+                    labels=pipeline.classes_,
+                    zero_division=0,
+                )
+            )
+            metrics["per_class_metrics"] = [
+                {
+                    "class": str(label),
+                    "precision": float(class_precision[index]),
+                    "recall": float(class_recall[index]),
+                    "f1": float(class_f1[index]),
+                    "support": int(class_support[index]),
+                }
+                for index, label in enumerate(pipeline.classes_)
+            ]
         else:
             metrics = {
                 "mae": float(mean_absolute_error(y_test, predictions)),
+                "median_absolute_error": float(median_absolute_error(y_test, predictions)),
                 "rmse": float(np.sqrt(mean_squared_error(y_test, predictions))),
                 "r2": float(r2_score(y_test, predictions)),
             }
             probabilities = None
-            primary = metrics["r2"]
 
         metrics["cv_score_mean"] = cv_mean
         metrics["cv_score_std"] = cv_std
@@ -244,7 +325,14 @@ def run_experiment(
             "predictions": predictions,
             "probabilities": probabilities,
         }
-        row = {"model": name, **{k: v for k, v in metrics.items() if k not in ("confusion_matrix", "class_labels")}}
+        row = {
+            "model": name,
+            **{
+                key: value
+                for key, value in metrics.items()
+                if key not in ("confusion_matrix", "class_labels", "per_class_metrics")
+            },
+        }
         rows.append(row)
 
     # Select the baseline using cross-validation on the training partition only.
@@ -253,7 +341,7 @@ def run_experiment(
     best_model_name = str(summary.iloc[0]["model"])
     best_model = models[best_model_name]["estimator"]
 
-    scoring = "f1_weighted" if task == "classification" else "r2"
+    scoring = selection_metric
     importance = permutation_importance(
         best_model,
         X_test,
@@ -279,4 +367,6 @@ def run_experiment(
         target=target,
         random_state=random_state,
         test_size=test_size,
+        selection_metric=selection_metric,
+        notes=notes,
     )

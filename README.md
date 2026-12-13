@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/neuropredict-mark.svg" width="104" alt="NeuroPredict AI mark">
+<img src="assets/neuropredict-brainwave-logo.png" width="300" alt="NeuroPredict AI brainwave logo">
 
 # NeuroPredict AI
 
@@ -42,13 +42,18 @@ The project is designed to be understandable, reproducible, and extensible. It i
 | CSV ingestion | Upload a custom tabular dataset |
 | Data inspection | Preview rows, dimensions, and missing values |
 | Preprocessing | Median imputation, most-frequent imputation, scaling, and one-hot encoding |
-| Classification | Logistic Regression, Random Forest, Extra Trees |
-| Regression | Ridge Regression, Random Forest, Extra Trees |
+| Classification | Logistic Regression, Hist Gradient Boosting, Random Forest, Extra Trees |
+| Regression | Ridge Regression, Hist Gradient Boosting, Random Forest, Extra Trees |
 | Cross-validation | Stratified or standard shuffled folds on training data |
-| Evaluation | Classification and regression metrics |
+| Evaluation | Class-balanced classification metrics, probability scores, and regression error metrics |
 | Interpretation | Permutation feature importance |
+| Interactive inference | Score one row or upload a batch CSV from the dashboard |
+| Diagnostics | Confusion matrix, ROC curve, regression residuals, and hold-out predictions |
+| Run history | Review and export completed runs for the current browser session |
 | Model export | Save the fitted scikit-learn pipeline |
-| Reports | Export model comparison and experiment metadata |
+| Reports | Export model comparison, hold-out predictions, and experiment metadata |
+
+Hist Gradient Boosting is omitted automatically when one-hot encoding would require excessive dense memory; the remaining pipelines still run and the report explains the omission.
 
 ## Architecture
 
@@ -240,7 +245,7 @@ Missing feature values are imputed inside the model pipeline. Rows with missing 
 | Random Forest Regressor | Same metrics |
 | Extra Trees Regressor | Same metrics |
 
-The best baseline is selected using mean cross-validation weighted F1 for classification or mean cross-validation R² for regression, calculated only on the training partition. Hold-out test metrics are reported for final evaluation and are not used to select the best baseline. This is a baseline selection rule, not a claim that one metric is universally best for every research question.
+The best baseline is selected using mean cross-validation balanced accuracy by default for classification (weighted F1 is also available in the dashboard and CLI) or mean cross-validation R² for regression. Selection uses the training partition only; hold-out test metrics are reserved for final evaluation. Per-class scores and a warning for large accuracy/balanced-accuracy gaps help expose class imbalance. No single metric is universally best for every research question.
 
 ## Reproducibility and leakage controls
 
@@ -273,6 +278,8 @@ The generator uses a fixed seed by default to produce a repeatable demonstration
 
 ## Batch inference
 
+In the dashboard, open **Predict → Batch prediction** and upload a CSV with the feature columns used during training. Extra columns are ignored, required columns are checked, and scored rows can be downloaded as a new CSV.
+
 After training and exporting a model, prepare a CSV with the same feature columns used during training (do not include the target column), then run:
 
 ```bash
@@ -296,7 +303,7 @@ A GitHub Actions workflow runs the test suite on supported Python versions.
 
 - The example dataset is synthetic.
 - The included algorithms are baseline models, not an exhaustive search.
-- Hyperparameter optimization is not included in version 1.0.
+- Hyperparameter optimization is not included in version 2.0.
 - A single hold-out split can vary with the random seed.
 - Permutation importance measures model reliance, not causation.
 - External validation on representative, independently collected data is required before making operational claims.
@@ -324,6 +331,7 @@ Do not use this prototype as the sole basis for safety-critical, medical, financ
 Computer Science & Engineering · AI/ML Research · Founder, NovaSolar AI
 
 - GitHub: [@Avijit303](https://github.com/Avijit303)
+- Email: [apusahaavijit@gmail.com](mailto:apusahaavijit@gmail.com)
 - LinkedIn: [Avijit Saha Apu](https://www.linkedin.com/in/avijitsahaapu)
 
 ## Contributing

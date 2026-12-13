@@ -19,6 +19,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--cv-folds", type=int, default=5)
+    parser.add_argument(
+        "--selection-metric",
+        choices=["balanced_accuracy", "f1_weighted", "r2"],
+        default=None,
+        help="Metric used for cross-validation model selection (defaults to balanced accuracy or R² by task).",
+    )
     parser.add_argument("--output", default="artifacts", help="Output directory for model and reports.")
     return parser
 
@@ -33,6 +39,7 @@ def main() -> None:
         test_size=args.test_size,
         random_state=args.seed,
         cv_folds=args.cv_folds,
+        selection_metric=args.selection_metric,
     )
     model_path = save_experiment(result, args.output)
     print("\nNeuroPredict AI — experiment complete")
