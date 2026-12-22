@@ -96,6 +96,8 @@ Test-set Evaluation         Permutation Importance
 ```text
 neuropredict-ai/
 ├── app.py
+├── pages/
+│   └── 1_Landing.py
 ├── README.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -177,13 +179,13 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-### 5. Launch the research dashboard
+### 5. Launch the web app
 
 ```bash
 streamlit run app.py
 ```
 
-Streamlit will print a local URL, usually `http://localhost:8501`. Open it in your browser.
+Streamlit will print a local URL, usually `http://localhost:8501`. The landing page introduces the workflow and links to the full research workbench from the page navigation.
 
 ### 6. Run an experiment from the terminal
 
