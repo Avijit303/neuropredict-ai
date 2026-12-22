@@ -19,6 +19,7 @@ def save_experiment(result: ExperimentResult, output_dir: str | Path = "artifact
     joblib.dump(result.best_model, model_path)
 
     best_metrics = result.models[result.best_model_name]["metrics"]
+    feature_columns = list(result.best_model.feature_names_in_)
     metadata: dict[str, Any] = {
         "project": "NeuroPredict AI",
         "version": "2.0.0",
@@ -30,6 +31,7 @@ def save_experiment(result: ExperimentResult, output_dir: str | Path = "artifact
         "test_size": result.test_size,
         "metrics": best_metrics,
         "notes": result.notes,
+        "feature_columns": feature_columns,
         "model_file": model_path.name,
         "note": "Research baseline. Validate on representative external data before operational use.",
     }

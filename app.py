@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from neuropredict.modeling import run_experiment
+from neuropredict.prediction import prepare_prediction_frame
 
 ROOT = Path(__file__).parent
 LOGO_PATH = ROOT / "assets" / "neuropredict-brainwave-logo.png"
@@ -405,6 +406,7 @@ with experiment:
             "test_size": result.test_size,
             "metrics": best_metrics,
             "notes": result_notes,
+            "feature_columns": list(result.best_model.feature_names_in_),
             "source": st.session_state.get("experiment_source", "uploaded CSV"),
             "caution": "Research baseline; external validation is required before operational use.",
         }
@@ -479,35 +481,31 @@ with predict:
         if batch_upload is not None:
             try:
                 batch_frame = pd.read_csv(batch_upload)
-                missing_features = [name for name in feature_columns if name not in batch_frame.columns]
-                if missing_features:
-                    st.error("Missing required features: " + ", ".join(map(str, missing_features)))
-                else:
-                    extra_features = [name for name in batch_frame.columns if name not in feature_columns]
-                    if extra_features:
-                        st.info("Ignoring extra columns: " + ", ".join(map(str, extra_features[:10])))
-                    st.write(f"{len(batch_frame):,} rows ready for scoring.")
-                    if st.button("Score batch", type="primary"):
-                        model_input = batch_frame.loc[:, feature_columns]
-                        predictions = result.best_model.predict(model_input)
-                        scored = batch_frame.copy()
-                        if result.task == "classification":
-                            scored["predicted_class"] = predictions
-                            if hasattr(result.best_model, "predict_proba"):
-                                probabilities = result.best_model.predict_proba(model_input)
-                                for index, class_name in enumerate(result.best_model.classes_):
-                                    scored[f"probability_{class_name}"] = probabilities[:, index]
-                                scored["top_probability"] = probabilities.max(axis=1)
-                        else:
-                            scored["predicted_value"] = predictions
-                        st.dataframe(scored.head(100), use_container_width=True, hide_index=True)
-                        st.download_button(
-                            "Download scored CSV",
-                            scored.to_csv(index=False),
-                            "neuropredict_batch_predictions.csv",
-                            "text/csv",
-                            use_container_width=True,
-                        )
+                model_input = prepare_prediction_frame(result.best_model, batch_frame)
+                extra_features = [name for name in batch_frame.columns if name not in feature_columns]
+                if extra_features:
+                    st.info("Ignoring extra columns: " + ", ".join(map(str, extra_features[:10])))
+                st.write(f"{len(batch_frame):,} rows ready for scoring.")
+                if st.button("Score batch", type="primary"):
+                    predictions = result.best_model.predict(model_input)
+                    scored = batch_frame.copy()
+                    if result.task == "classification":
+                        scored["predicted_class"] = predictions
+                        if hasattr(result.best_model, "predict_proba"):
+                            probabilities = result.best_model.predict_proba(model_input)
+                            for index, class_name in enumerate(result.best_model.classes_):
+                                scored[f"probability_{class_name}"] = probabilities[:, index]
+                            scored["top_probability"] = probabilities.max(axis=1)
+                    else:
+                        scored["predicted_value"] = predictions
+                    st.dataframe(scored.head(100), use_container_width=True, hide_index=True)
+                    st.download_button(
+                        "Download scored CSV",
+                        scored.to_csv(index=False),
+                        "neuropredict_batch_predictions.csv",
+                        "text/csv",
+                        use_container_width=True,
+                    )
             except Exception as exc:
                 st.error(f"Batch prediction could not be completed: {exc}")
 

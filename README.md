@@ -210,6 +210,11 @@ Outputs are written to `artifacts/`:
 - `model_comparison.csv`
 - `feature_importance.csv`
 
+The experiment report also records `feature_columns`, the exact feature order
+required by the exported pipeline. Batch scoring validates that contract,
+ignores extra source columns, and reports missing or duplicate feature columns
+before prediction.
+
 ## Using your own dataset
 
 1. Prepare a CSV file.
@@ -278,7 +283,7 @@ The generator uses a fixed seed by default to produce a repeatable demonstration
 
 ## Batch inference
 
-In the dashboard, open **Predict → Batch prediction** and upload a CSV with the feature columns used during training. Extra columns are ignored, required columns are checked, and scored rows can be downloaded as a new CSV.
+In the dashboard, open **Predict → Batch prediction** and upload a CSV with the feature columns used during training. Extra columns are ignored, while missing or duplicate feature columns are rejected before scoring. Scored rows can be downloaded as a new CSV.
 
 After training and exporting a model, prepare a CSV with the same feature columns used during training (do not include the target column), then run:
 
