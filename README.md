@@ -8,6 +8,8 @@
 
 **Explore data. Compare models. Evaluate evidence.**
 
+[**Open the live NeuroPredict AI app →**](https://avijit303-neuropredict-ai-app-rix46p.streamlit.app/)
+
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Scikit-learn](https://img.shields.io/badge/Scikit--learn-ML-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
@@ -188,13 +190,11 @@ streamlit run app.py
 
 Streamlit will print a local URL, usually `http://localhost:8501`. The landing page introduces the workflow and links to the full research workbench from the page navigation.
 
-### Deploy publicly on Streamlit Community Cloud
+### Public app
 
-1. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub.
-2. Click the **Deploy on Streamlit** badge above (or create an app from this repository).
-3. Use branch `main` and entrypoint `app.py`, then select **Deploy**.
+Open the deployed app: [avijit303-neuropredict-ai-app-rix46p.streamlit.app](https://avijit303-neuropredict-ai-app-rix46p.streamlit.app/).
 
-The app and landing page will be publicly reachable at the `*.streamlit.app` URL shown after the build completes. The repository's `requirements.txt` installs the project package and its dependencies for cloud builds.
+To deploy or manage the app, sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub. The **Deploy on Streamlit** badge above can be used to create another deployment from this repository.
 
 ### 6. Run an experiment from the terminal
 
