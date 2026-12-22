@@ -1,6 +1,7 @@
 """Leakage-aware model pipelines and reproducible experiment runner."""
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,6 +58,10 @@ class ExperimentResult:
     test_size: float
     selection_metric: str
     notes: list[str]
+    dataset_fingerprint: str
+    row_count: int
+    feature_count: int
+    target_profile: dict[str, Any]
 
 
 _MAX_HIST_DENSE_CELLS = 15_000_000
@@ -64,6 +69,37 @@ _MAX_HIST_DENSE_CELLS = 15_000_000
 
 def _to_dense(matrix: Any) -> Any:
     return matrix.toarray() if sparse.issparse(matrix) else matrix
+
+
+def _dataset_fingerprint(X: pd.DataFrame, y: pd.Series) -> str:
+    """Create a stable fingerprint for the validated modelling data."""
+    frame = X.copy()
+    frame["__target__"] = y
+    digest = hashlib.sha256()
+    digest.update("\x1f".join(map(str, frame.columns)).encode("utf-8"))
+    digest.update("\x1f".join(map(str, frame.dtypes)).encode("utf-8"))
+    digest.update(pd.util.hash_pandas_object(frame, index=True).values.tobytes())
+    return digest.hexdigest()
+
+
+def _target_profile(y: pd.Series, task: Task) -> dict[str, Any]:
+    if task == "classification":
+        return {
+            "type": "classification",
+            "class_counts": {
+                str(label): int(count) for label, count in y.value_counts().items()
+            },
+        }
+    summary = y.describe()
+    return {
+        "type": "regression",
+        "count": int(summary["count"]),
+        "mean": float(summary["mean"]),
+        "std": float(summary["std"]) if pd.notna(summary["std"]) else 0.0,
+        "min": float(summary["min"]),
+        "median": float(y.median()),
+        "max": float(summary["max"]),
+    }
 
 
 def _hist_gradient_is_feasible(X: pd.DataFrame) -> bool:
@@ -219,6 +255,8 @@ def run_experiment(
         )
 
     X, y = validate_dataset(frame, target, task)
+    dataset_fingerprint = _dataset_fingerprint(X, y)
+    target_profile = _target_profile(y, task)
     stratify = None
     if task == "classification":
         counts = y.value_counts()
@@ -369,4 +407,8 @@ def run_experiment(
         test_size=test_size,
         selection_metric=selection_metric,
         notes=notes,
+        dataset_fingerprint=dataset_fingerprint,
+        row_count=len(X),
+        feature_count=X.shape[1],
+        target_profile=target_profile,
     )

@@ -24,6 +24,10 @@ def test_classification_experiment_runs():
     assert len(result.models[result.best_model_name]["metrics"]["per_class_metrics"]) == 2
     assert "Hist Gradient Boosting" in result.models
     assert not result.feature_importance.empty
+    assert len(result.dataset_fingerprint) == 64
+    assert result.row_count == n
+    assert result.feature_count == 3
+    assert result.target_profile["class_counts"] == {"0": int((y == 0).sum()), "1": int((y == 1).sum())}
 
 
 def test_regression_experiment_runs():
@@ -36,6 +40,8 @@ def test_regression_experiment_runs():
     assert "median_absolute_error" in result.models[result.best_model_name]["metrics"]
     assert result.selection_metric == "r2"
     assert "Hist Gradient Boosting" in result.models
+    assert result.target_profile["type"] == "regression"
+    assert result.target_profile["count"] == 120
 
 
 def test_rejects_selection_metric_for_wrong_task():

@@ -211,9 +211,10 @@ Outputs are written to `artifacts/`:
 - `feature_importance.csv`
 
 The experiment report also records `feature_columns`, the exact feature order
-required by the exported pipeline. Batch scoring validates that contract,
-ignores extra source columns, and reports missing or duplicate feature columns
-before prediction.
+required by the exported pipeline, plus a SHA-256 `dataset_fingerprint`,
+validated row/feature counts, and a target profile. Batch scoring validates the
+feature contract, ignores extra source columns, and reports missing or duplicate
+feature columns before prediction.
 
 ## Using your own dataset
 
